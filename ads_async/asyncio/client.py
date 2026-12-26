@@ -221,12 +221,17 @@ class _BlockingRequest:
         self._event.set()
 
     async def wait(self, timeout=2.0):
+        event_task = asyncio.create_task(self._event.wait())
         error_task = asyncio.create_task(self._error_event.wait())
-        done, _ = await asyncio.wait(
-            {self._event.wait(), error_task},
-            return_when=asyncio.FIRST_COMPLETED,
-            timeout=timeout,
-        )
+        try:
+            done, _ = await asyncio.wait(
+                {event_task, error_task},
+                return_when=asyncio.FIRST_COMPLETED,
+                timeout=timeout,
+            )
+        finally:
+            event_task.cancel()
+            error_task.cancel()
         if not done:
             raise TimeoutError(f"Response not received in {timeout} seconds")
         if error_task in done:
